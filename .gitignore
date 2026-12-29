@@ -1,0 +1,17 @@
+﻿# Build output
+bin/
+obj/
+
+# Runtime data (created by the app, never committed)
+data/
+
+# IDE / user-specific
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# OS noise
+.DS_Store
+Thumbs.db
