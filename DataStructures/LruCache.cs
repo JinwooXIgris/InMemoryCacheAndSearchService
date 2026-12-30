@@ -60,6 +60,8 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
             existingNode.Value.Value = value;
             _lruList.Remove(existingNode);
             _lruList.AddFirst(existingNode);
+            _stats.SetCount(_map.Count); // Existing-key updates never change capacity/count.
+            VerifyInvariants();
             return;
         }
 
@@ -70,12 +72,15 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
             _map.Remove(leastRecentlyUsed.Value.Key);
             _lruList.RemoveLast();
             _stats.RecordEviction();
+            _stats.SetCount(_map.Count);
+            VerifyInvariants();
         }
 
         var node = new LinkedListNode<CacheEntry>(new CacheEntry(key, value));
         _lruList.AddFirst(node);
         _map.Add(key, node);
         _stats.SetCount(_map.Count);
+        VerifyInvariants();
     }
 
     /// <summary>Removes a cached entry without counting it as an eviction.</summary>
@@ -90,6 +95,7 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
 
         _lruList.Remove(node);
         _stats.SetCount(_map.Count);
+        VerifyInvariants();
         return true;
     }
 
@@ -99,6 +105,7 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
         _map.Clear();
         _lruList.Clear();
         _stats.SetCount(0);
+        VerifyInvariants();
     }
 
     /// <summary>Resets operational counters independently of cache contents.</summary>
@@ -106,6 +113,33 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
     {
         _stats.Reset();
         _stats.SetCount(_map.Count);
+    }
+
+    private void VerifyInvariants()
+    {
+        if (_map.Count != _lruList.Count)
+        {
+            throw new InvalidOperationException("LRU cache map/list counts differ.");
+        }
+
+        var listKeys = new HashSet<TKey>(_map.Comparer);
+        foreach (var entry in _lruList)
+        {
+            if (!listKeys.Add(entry.Key) ||
+                !_map.TryGetValue(entry.Key, out var mappedNode) ||
+                !_map.Comparer.Equals(mappedNode.Value.Key, entry.Key))
+            {
+                throw new InvalidOperationException("LRU cache contains an unindexed, duplicate, or mismatched node.");
+            }
+        }
+
+        foreach (var key in _map.Keys)
+        {
+            if (!listKeys.Contains(key))
+            {
+                throw new InvalidOperationException("LRU cache contains a dictionary entry missing from the linked list.");
+            }
+        }
     }
 
     private sealed class CacheEntry(TKey key, TValue value)

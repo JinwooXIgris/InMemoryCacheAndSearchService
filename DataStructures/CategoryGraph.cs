@@ -19,7 +19,9 @@ public sealed class CategoryGraph
 
     /// <summary>
     /// Adds an undirected edge, creating either missing endpoint automatically.
-    /// A repeated edge has no effect on the edge count.
+    /// A repeated edge has no effect on the edge count. Self-loops are rejected because
+    /// category relationships should connect distinct vertices; traversal methods visit
+    /// only the start vertex's component and use visited sets to terminate safely on cycles.
     /// </summary>
     public void AddEdge(string a, string b)
     {

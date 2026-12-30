@@ -35,7 +35,10 @@ public sealed class InventorySearchService
         _history = new SearchQueryHistory();
     }
 
-    /// <summary>Returns a product through the cache-aside pattern and throws when throttled.</summary>
+    /// <summary>Returns a product through the cache-aside pattern and throws when throttled.
+    /// The cache stores the live Product reference for this in-memory model. Mutations must therefore
+    /// invalidate that entry immediately; immutable copy caching would avoid silent shared-reference changes.
+    /// </summary>
     public Product? GetProductById(int id)
     {
         EnsureRequestAllowed();

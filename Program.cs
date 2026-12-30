@@ -10,10 +10,69 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        var inventory = BuildSampleInventory();
-        var service = new InventorySearchService(inventory, cacheCapacity: 5, maxQueriesPerMinute: 20);
+        Console.WriteLine(DataStructureAdvisor.Recommend("many lookups by Id"));
+        DataStructureAdvisor.PrintComplexityCheatsheet();
+
+        try
+        {
+            _ = new LruCache<int, string>(0);
+            throw new InvalidOperationException("Zero capacity should have thrown.");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            Console.WriteLine("LRU zero-capacity guard passed.");
+        }
+
+        var inventory = new Inventory();
+        var sole = inventory.AddProduct("Metal Hammer", "Hand Tools", 10m, 3, ["metal"]);
+        var index = new InventorySearchIndex(inventory);
+        index.RemoveProduct(sole);
+        if (index.HasTag("metal") || index.HasCategory("Hand Tools") || index.GetByName("Metal Hammer") is not null)
+        {
+            throw new InvalidOperationException("Last tag/category/name cleanup failed.");
+        }
+
+        var updated = inventory.AddProduct("Old Name", "Old Category", 5m, 2, ["old"]);
+        index = new InventorySearchIndex(inventory);
+        updated.Name = "New Name";
+        updated.Category = "New Category";
+        updated.Tags.Clear();
+        updated.Tags.Add("new");
+        index.RemoveProduct(updated);
+        index.IndexProduct(updated);
+        if (index.GetByName("Old Name") is not null ||
+            index.GetByName("New Name") != updated ||
+            index.HasTag("old") || !index.HasTag("new"))
+        {
+            throw new InvalidOperationException("Index reindex after mutation failed.");
+        }
+
+        var graph = new CategoryGraph();
+        graph.AddEdge("A", "B");
+        graph.AddEdge("B", "C");
+        graph.AddEdge("C", "A");
+        var graphBfs = CategoryTreeTraversal.BfsGraph(graph, "A");
+        var graphDfs = CategoryTreeTraversal.DfsGraph(graph, "A");
+        if (graphBfs.Count != 3 || graphDfs.Count != 3)
+        {
+            throw new InvalidOperationException("Cycle traversal failed.");
+        }
+
+        var limiter = new SlidingWindowRateLimiter(1, TimeSpan.FromSeconds(10));
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        if (!limiter.AllowRequest("user", now) || limiter.AllowRequest("user", now) ||
+            !limiter.AllowRequest("other", now) || limiter.AllowRequest("other", now) ||
+            !limiter.AllowRequest("user", now.AddSeconds(10)))
+        {
+            throw new InvalidOperationException("Sliding-window limiter edge test failed.");
+        }
+
+        Console.WriteLine("Edge-case smoke test passed.");
+
+        var inventory2 = BuildSampleInventory();
+        var service = new InventorySearchService(inventory2, cacheCapacity: 5, maxQueriesPerMinute: 20);
         var tree = BuildCategoryTree();
-        var graph = BuildCategoryGraph();
+        var graph2 = BuildCategoryGraph();
         var menuHistory = new SearchQueryHistory(maxDepth: 20);
 
         Console.WriteLine("In-Memory Cache and Search Service");
@@ -29,7 +88,7 @@ public static class Program
                 switch (choice)
                 {
                     case "1":
-                        ListProducts(inventory);
+                        ListProducts(inventory2);
                         break;
                     case "2":
                         GetProductById(service);
@@ -53,7 +112,7 @@ public static class Program
                         ShowCategoryTree(tree);
                         break;
                     case "9":
-                        ShowGraphTraversal(graph);
+                        ShowGraphTraversal(graph2);
                         break;
                     case "10":
                         ShowSearchHistory(menuHistory);

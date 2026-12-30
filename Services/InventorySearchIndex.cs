@@ -235,6 +235,7 @@ public sealed class InventorySearchIndex
                 indexedProduct.Id == id)
             {
                 _byName.Remove(oldName);
+                RestoreNameMapping(oldName, id);
             }
         }
 
@@ -307,5 +308,29 @@ public sealed class InventorySearchIndex
     {
         ArgumentNullException.ThrowIfNull(value);
         return value.Trim();
+    }
+
+    private void RestoreNameMapping(string removedName, int removedId)
+    {
+        Product? fallback = null;
+        foreach (var candidate in _byId.Values)
+        {
+            if (candidate.Id == removedId)
+            {
+                continue;
+            }
+
+            if (_indexedNameById.TryGetValue(candidate.Id, out var candidateName) &&
+                string.Equals(candidateName, removedName, StringComparison.OrdinalIgnoreCase) &&
+                (fallback is null || candidate.Id > fallback.Id))
+            {
+                fallback = candidate;
+            }
+        }
+
+        if (fallback is not null)
+        {
+            _byName[removedName] = fallback;
+        }
     }
 }
