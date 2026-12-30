@@ -215,6 +215,11 @@ public sealed class InventorySearchService
         Console.WriteLine($"Inventory: Count={_inventory.Count}");
     }
 
+    public long ProductCacheHits => _productCache.Hits;
+    public long ProductCacheMisses => _productCache.Misses;
+    public long SearchCacheHits => _searchCache.Hits;
+    public long SearchCacheMisses => _searchCache.Misses;
+
     private void EnsureRequestAllowed()
     {
         if (!_rateLimiter.AllowRequest(DefaultRateLimitUser))

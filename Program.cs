@@ -10,9 +10,12 @@ public static class Program
 {
     public static void Main(string[] args)
     {
+        Console.WriteLine("--- Complexity Advisor ---");
         Console.WriteLine(DataStructureAdvisor.Recommend("many lookups by Id"));
         DataStructureAdvisor.PrintComplexityCheatsheet();
 
+        Console.WriteLine();
+        Console.WriteLine("--- Startup Edge-Case Checks ---");
         try
         {
             _ = new LruCache<int, string>(0);
@@ -77,14 +80,14 @@ public static class Program
 
         Console.WriteLine("In-Memory Cache and Search Service");
         Console.WriteLine("=================================");
+        PrintMenu();
 
         while (true)
         {
-            PrintMenu();
-
+            string? choice = null;
             try
             {
-                var choice = ReadRequired("Choose an option");
+                choice = ReadMenuChoice();
                 switch (choice)
                 {
                     case "1":
@@ -118,6 +121,7 @@ public static class Program
                         ShowSearchHistory(menuHistory);
                         break;
                     case "11":
+                        PrintSectionHeader("Cache & Index Stats");
                         Console.WriteLine("Rate limiter: 20 requests per minute on the service's shared 'default' bucket.");
                         service.PrintStats();
                         break;
@@ -150,7 +154,11 @@ public static class Program
             }
             finally
             {
-                Console.WriteLine($"Operation completed: {DateTime.UtcNow:O} UTC");
+                // Keep the benchmark block uninterrupted by the normal per-action footer.
+                if (choice != "12")
+                {
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] Operation completed.");
+                }
             }
         }
     }
@@ -226,6 +234,7 @@ public static class Program
 
     private static void ListProducts(Inventory inventory)
     {
+        PrintSectionHeader("Inventory Products");
         Console.WriteLine($"Inventory count: {inventory.Count}");
         foreach (var product in inventory.Products)
         {
@@ -235,8 +244,15 @@ public static class Program
 
     private static void GetProductById(InventorySearchService service)
     {
+        PrintSectionHeader("Product Lookup");
         var id = ReadInt("Product ID");
+        var hitsBefore = service.ProductCacheHits;
+        var missesBefore = service.ProductCacheMisses;
         var product = service.GetProductById(id);
+        var wasHit = service.ProductCacheHits > hitsBefore;
+        var wasMiss = service.ProductCacheMisses > missesBefore;
+        Console.WriteLine(wasHit ? "[CACHE HIT] Product cache supplied the lookup." :
+            wasMiss ? "[CACHE MISS] Loaded lookup from the search index." : "[CACHE] Lookup did not change cache counters.");
         Console.WriteLine(product is null ? "Product not found." : product.ToString());
     }
 
@@ -244,7 +260,11 @@ public static class Program
     {
         var tag = ReadRequired("Tag");
         history.Record(tag);
+        var hitsBefore = service.SearchCacheHits;
+        var missesBefore = service.SearchCacheMisses;
         var results = service.SearchByTag(tag);
+        PrintSearchCacheTrace(service, hitsBefore, missesBefore);
+        PrintSectionHeader("Tag Search Results");
         PrintProducts(results);
     }
 
@@ -252,12 +272,17 @@ public static class Program
     {
         var query = ReadRequired("Name-token query");
         history.Record(query);
+        var hitsBefore = service.SearchCacheHits;
+        var missesBefore = service.SearchCacheMisses;
         var results = service.SearchByNameTokens(query);
+        PrintSearchCacheTrace(service, hitsBefore, missesBefore);
+        PrintSectionHeader("Name-Token Search Results");
         PrintProducts(results);
     }
 
     private static void AddProduct(InventorySearchService service)
     {
+        PrintSectionHeader("Add Product");
         var name = ReadRequired("Name");
         var category = ReadRequired("Category");
         var price = ReadDecimal("Price");
@@ -267,10 +292,12 @@ public static class Program
 
         var product = service.AddProduct(name, category, price, quantity, tags);
         Console.WriteLine($"Added: {product}");
+        Console.WriteLine("Cache/index invalidated and search index refreshed.");
     }
 
     private static void UpdateProduct(InventorySearchService service)
     {
+        PrintSectionHeader("Update Product");
         var id = ReadInt("Product ID");
         var price = ReadDecimal("New price");
         var quantity = ReadInt("New quantity");
@@ -282,6 +309,7 @@ public static class Program
 
     private static void RemoveProduct(InventorySearchService service)
     {
+        PrintSectionHeader("Remove Product");
         var id = ReadInt("Product ID");
         Console.WriteLine(service.RemoveProduct(id)
             ? "Product removed and cache/index invalidated."
@@ -290,13 +318,16 @@ public static class Program
 
     private static void ShowCategoryTree(CategoryNode tree)
     {
-        Console.WriteLine("Recursive DFS: " + string.Join(" -> ", CategoryTreeTraversal.DfsRecursive(tree)));
-        Console.WriteLine("Iterative DFS: " + string.Join(" -> ", CategoryTreeTraversal.DfsIterative(tree)));
-        Console.WriteLine("BFS:           " + string.Join(" -> ", CategoryTreeTraversal.BfsTree(tree)));
+        PrintSectionHeader("Category Tree");
+        PrintTree(tree, depth: 0);
+        Console.WriteLine("DFS (recursive): " + string.Join(" -> ", CategoryTreeTraversal.DfsRecursive(tree)));
+        Console.WriteLine("DFS (iterative): " + string.Join(" -> ", CategoryTreeTraversal.DfsIterative(tree)));
+        Console.WriteLine("BFS (level-order): " + string.Join(" -> ", CategoryTreeTraversal.BfsTree(tree)));
     }
 
     private static void ShowGraphTraversal(CategoryGraph graph)
     {
+        PrintSectionHeader("Graph BFS & Shortest Path");
         var start = ReadRequired("Graph start category");
         var target = ReadOptional("Target category (leave blank for BFS only)");
 
@@ -365,6 +396,7 @@ public static class Program
 
     private static void ShowSearchHistory(SearchQueryHistory history)
     {
+        PrintSectionHeader("Recent Search History");
         var recent = history.GetRecent(20);
         if (recent.Count == 0)
         {
@@ -391,6 +423,48 @@ public static class Program
         {
             Console.WriteLine(product);
         }
+    }
+
+    private static void PrintTree(CategoryNode node, int depth)
+    {
+        Console.WriteLine($"{new string(' ', depth * 2)}- {node.Name}");
+        foreach (var child in node.Children)
+        {
+            PrintTree(child, depth + 1);
+        }
+    }
+
+    private static void PrintSearchCacheTrace(
+        InventorySearchService service,
+        long hitsBefore,
+        long missesBefore)
+    {
+        if (service.SearchCacheHits > hitsBefore)
+        {
+            Console.WriteLine("[CACHE HIT] Search result cache supplied the query.");
+        }
+        else if (service.SearchCacheMisses > missesBefore)
+        {
+            Console.WriteLine("[CACHE MISS] Search results loaded from the index.");
+        }
+    }
+
+    private static void PrintSectionHeader(string title)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"--- {title} ---");
+    }
+
+    private static string ReadMenuChoice()
+    {
+        Console.Write("[1-12, 0=exit] > ");
+        var choice = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(choice))
+        {
+            throw new ArgumentException("Choose an option is required.", "Choose an option");
+        }
+
+        return choice.Trim();
     }
 
     private static IEnumerable<string>? ParseTags(string? tagsText)

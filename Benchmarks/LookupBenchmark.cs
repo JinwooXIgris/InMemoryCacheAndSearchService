@@ -112,10 +112,12 @@ public static class LookupBenchmark
             queryCount, sortedChecksum));
 
         BenchmarkMembership(n, queryCount, table);
-        BenchmarkCacheAndIndex(n, queryCount, table);
+        var cacheStats = BenchmarkCacheAndIndex(n, queryCount, table);
         BenchmarkTraversal(n, table);
 
         PrintSummaryTable(table);
+        Console.WriteLine($"LRU stats: Hits={cacheStats.Hits}, Misses={cacheStats.Misses}, " +
+            $"Evictions={cacheStats.Evictions}, HitRate={cacheStats.HitRate:P2}");
         Console.WriteLine("Note: GC.Collect is between setups/timed loops, not inside timed loops. Results vary by hardware.");
     }
 
@@ -167,7 +169,10 @@ public static class LookupBenchmark
             queryCount, setChecksum));
     }
 
-    private static void BenchmarkCacheAndIndex(int n, int queryCount, List<BenchmarkRow> table)
+    private static (long Hits, long Misses, long Evictions, double HitRate) BenchmarkCacheAndIndex(
+        int n,
+        int queryCount,
+        List<BenchmarkRow> table)
     {
         var inventory = new Inventory();
         var products = new List<Product>(n);
@@ -235,7 +240,7 @@ public static class LookupBenchmark
         table.Add(BenchmarkRow.Lookup("Linear inventory lookup", "O(q*n)", linearStopwatch.Elapsed,
             queryCount, linearChecksum));
 
-        Console.WriteLine($"LRU stats: Hits={cache.Hits}, Misses={cache.Misses}, Evictions={cache.Evictions}, HitRate={cache.HitRate:P2}");
+        return (cache.Hits, cache.Misses, cache.Evictions, cache.HitRate);
     }
 
     private static void BenchmarkTraversal(int n, List<BenchmarkRow> table)
@@ -331,11 +336,26 @@ public static class LookupBenchmark
     private static void PrintSummaryTable(List<BenchmarkRow> rows)
     {
         Console.WriteLine();
-        Console.WriteLine($"{"Benchmark",-32} {"Complexity",-14} {"Time ms",12} {"ns/op",12} {"Checksum",12}");
-        Console.WriteLine(new string('-', 90));
-        foreach (var row in rows)
+        Console.WriteLine("====================== Stopwatch Benchmark Summary ======================");
+        var sections = new[]
         {
-            Console.WriteLine($"{row.Name,-32} {row.Complexity,-14} {row.ElapsedMs,12:F3} {row.NanosecondsPerOperation,12:F1} {row.Checksum,12}");
+            (Title: "Build & Lookup", Rows: rows.Where(row => row.Section == "Build & Lookup")),
+            (Title: "Membership", Rows: rows.Where(row => row.Section == "Membership")),
+            (Title: "Cache & Inventory", Rows: rows.Where(row => row.Section == "Cache & Inventory")),
+            (Title: "DFS/BFS", Rows: rows.Where(row => row.Section == "DFS/BFS"))
+        };
+
+        foreach (var section in sections)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"--- {section.Title} ---");
+            Console.WriteLine($"{"Operation",-22} {"Structure",-30} {"Time (ms)",11} {"ns/op",11} {"Expected",15} {"Checksum",12}");
+            Console.WriteLine(new string('-', 106));
+            foreach (var row in section.Rows)
+            {
+                Console.WriteLine($"{row.Operation,-22} {row.Structure,-30} {row.ElapsedMs,11:F3} " +
+                    $"{row.NanosecondsPerOperation,11:F1} {row.Complexity,15} {row.Checksum,12}");
+            }
         }
     }
 
@@ -346,6 +366,30 @@ public static class LookupBenchmark
         double NanosecondsPerOperation,
         long Checksum)
     {
+        public string Section => Presentation.Section;
+        public string Operation => Presentation.Operation;
+        public string Structure => Presentation.Structure;
+
+        private (string Section, string Operation, string Structure) Presentation => Name switch
+        {
+            "List<Product>" => ("Build & Lookup", "Build", "List<Product>"),
+            "Dictionary<int,Product>" => ("Build & Lookup", "Build", "Dictionary<int,Product>"),
+            "SortedDictionary<int,Product>" => ("Build & Lookup", "Build", "SortedDictionary<int,Product>"),
+            "List linear lookup" => ("Build & Lookup", "Lookup", "List<Product>"),
+            "Dictionary lookup" => ("Build & Lookup", "Lookup", "Dictionary<int,Product>"),
+            "SortedDictionary lookup" => ("Build & Lookup", "Lookup", "SortedDictionary<int,Product>"),
+            "List membership" => ("Membership", "Contains", "List<string>"),
+            "HashSet membership" => ("Membership", "Contains", "HashSet<string>"),
+            "LRU + dictionary index" => ("Cache & Inventory", "Skewed lookup", "LRU + Dictionary"),
+            "Direct index lookup" => ("Cache & Inventory", "Direct lookup", "Dictionary index"),
+            "Linear inventory lookup" => ("Cache & Inventory", "Linear lookup", "List<Product>"),
+            "Deep iterative DFS" => ("DFS/BFS", "Deep tree DFS", "Stack<CategoryNode>"),
+            "Deep BFS" => ("DFS/BFS", "Deep tree BFS", "Queue<CategoryNode>"),
+            "Wide iterative DFS" => ("DFS/BFS", "Wide tree DFS", "Stack<CategoryNode>"),
+            "Wide BFS" => ("DFS/BFS", "Wide tree BFS", "Queue<CategoryNode>"),
+            _ => ("Other", Name, "—")
+        };
+
         public static BenchmarkRow Build(string name, string complexity, TimeSpan elapsed, int operations) =>
             Lookup(name, complexity, elapsed, operations, operations);
 

@@ -60,18 +60,21 @@ public static class DataStructureAdvisor
 
     public static void PrintComplexityCheatsheet()
     {
-        Console.WriteLine("Operation                         Structure                         Expected Complexity");
-        Console.WriteLine("-------------------------------------------------------------------------------------");
-        Console.WriteLine("Lookup by ID/key                 Dictionary                         O(1) average");
-        Console.WriteLine("Membership-only lookup           HashSet                            O(1) average");
-        Console.WriteLine("Ordered key lookup               SortedDictionary                   O(log n)");
-        Console.WriteLine("Linear baseline lookup           List                               O(n)");
-        Console.WriteLine("LRU get/put/evict                Dictionary + LinkedList             O(1) average");
-        Console.WriteLine("Sliding-window request           Dictionary + Queue                 O(1) amortized");
-        Console.WriteLine("Find duplicate/unique            HashSet                            O(n) build");
-        Console.WriteLine("Shortest unweighted path         BFS: Queue + HashSet visited       O(V + E)");
-        Console.WriteLine("Tree DFS/BFS                     Stack/Queue                         O(V), auxiliary O(h)/O(w)");
+        Console.WriteLine($"{"Operation",-25} | {"Structure",-30} | Complexity");
+        Console.WriteLine(new string('-', 76));
+        PrintCheatsheetRow("Lookup by ID/key", "Dictionary", "O(1) average");
+        PrintCheatsheetRow("Membership-only lookup", "HashSet", "O(1) average");
+        PrintCheatsheetRow("Ordered key lookup", "SortedDictionary", "O(log n)");
+        PrintCheatsheetRow("Linear baseline lookup", "List", "O(n)");
+        PrintCheatsheetRow("LRU get/put/evict", "Dictionary + LinkedList", "O(1) average");
+        PrintCheatsheetRow("Sliding-window request", "Dictionary + Queue", "O(1) amortized");
+        PrintCheatsheetRow("Find duplicate/unique", "HashSet", "O(n) build");
+        PrintCheatsheetRow("Shortest unweighted path", "BFS: Queue + visited HashSet", "O(V + E)");
+        PrintCheatsheetRow("Tree DFS/BFS", "Stack / Queue", "O(V), space O(h) / O(w)");
     }
+
+    private static void PrintCheatsheetRow(string operation, string structure, string complexity) =>
+        Console.WriteLine($"{operation,-25} | {structure,-30} | {complexity}");
 
     private static bool ContainsAny(string description, params string[] terms) =>
         terms.Any(term => description.Contains(term, StringComparison.Ordinal));
